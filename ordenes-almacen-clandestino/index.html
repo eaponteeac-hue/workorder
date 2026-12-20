@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Órdenes del Almacén</title>
-<meta name="description" content="Órdenes de trabajo, disponibilidad y reuniones de El Almacén Clandestino.">
+<meta name="description" content="Órdenes de trabajo, disponibilidad, reuniones y avisos de El Almacén Clandestino.">
 <meta name="theme-color" content="#0e0e0e">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
@@ -13,94 +13,181 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Almacén">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<style>
-:root{--bg:#0e0e0e;--ink:#ffffff;--muted:#b9b4ad;--brand:#f28c1c;--card:#1a1a1a;--line:#2e2b28}
-*{box-sizing:border-box}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  padding:max(24px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
-  display:flex;flex-direction:column;align-items:center}
-main{width:100%;max-width:440px;display:flex;flex-direction:column;align-items:center;gap:20px;text-align:center}
-.logo{width:160px;height:160px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px var(--brand)}
-h1{margin:0;font-size:24px;line-height:1.2;letter-spacing:.02em;text-transform:uppercase}
-p{margin:0;color:var(--muted)}
-.btn{display:block;width:100%;padding:16px;border-radius:12px;background:var(--brand);color:#141414;font-weight:700;font-size:17px;text-decoration:none}
-.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.card{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;text-align:left}
-.card h2{margin:0 0 8px;font-size:15px;color:var(--brand);text-transform:uppercase;letter-spacing:.06em}
-.card ol{margin:0;padding-left:20px;color:var(--ink)}
-.card li+li{margin-top:4px}
-.small{font-size:13px}
-[hidden]{display:none!important}
-</style>
+<link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<main>
-  <img class="logo" src="/icons/logo-320.png" alt="El Almacén Clandestino" width="160" height="160">
-  <div>
-    <h1>El Almacén Clandestino</h1>
-    <p>Órdenes de trabajo, disponibilidad y reuniones</p>
+<header class="top">
+  <img src="/icons/logo-320.png" alt="" width="36" height="36" class="top-logo">
+  <div class="top-title">
+    <strong>El Almacén Clandestino</strong>
+    <span id="view-title">Órdenes de trabajo</span>
   </div>
+  <button class="who" id="who-btn" type="button" aria-label="Cambiar nombre"></button>
+</header>
 
-  <a class="btn" id="open" href="https://claude.ai/artifact/8ftY1Uago1aHbAEB9hiLo1">Abrir la app</a>
-  <p class="small" id="opening" hidden>Abriendo la app…</p>
-
-  <section class="card" id="install-ios" hidden>
-    <h2>Instálala en tu iPhone</h2>
-    <ol>
-      <li>Abre esta página en <b>Safari</b>.</li>
-      <li>Toca el botón de compartir (cuadro con flecha hacia arriba).</li>
-      <li>Elige <b>«Agregar a inicio»</b>.</li>
-    </ol>
+<main id="main">
+  <!-- Órdenes -->
+  <section class="view" data-view="orders" aria-labelledby="view-title">
+    <div class="filters" role="tablist" aria-label="Filtrar órdenes">
+      <button class="chip on" data-filter="abiertas">Abiertas</button>
+      <button class="chip" data-filter="mias">Mías</button>
+      <button class="chip" data-filter="completada">Completadas</button>
+      <button class="chip" data-filter="todas">Todas</button>
+    </div>
+    <ul class="list" id="orders-list"></ul>
   </section>
 
-  <section class="card" id="install-android" hidden>
-    <h2>Instálala en tu Android</h2>
-    <ol>
-      <li>Abre esta página en <b>Chrome</b>.</li>
-      <li>Toca los tres puntitos arriba a la derecha.</li>
-      <li>Elige <b>«Instalar app»</b> o <b>«Agregar a la pantalla principal»</b>.</li>
-    </ol>
-    <a class="btn" id="install-btn" href="#" hidden style="margin-top:12px">Instalar ahora</a>
+  <!-- Disponibilidad -->
+  <section class="view" data-view="availability" hidden>
+    <p class="hint">Marca los días que puedes trabajar. Se muestran los próximos días.</p>
+    <div id="availability-list"></div>
   </section>
 
-  <section class="card">
-    <h2>Primera vez</h2>
-    <p class="small" style="color:var(--ink)">Inicia sesión en Claude con el mismo correo al que te invitaron. La cuenta gratis es suficiente.</p>
+  <!-- Reuniones -->
+  <section class="view" data-view="meetings" hidden>
+    <div class="filters">
+      <button class="chip on" data-mfilter="proximas">Próximas</button>
+      <button class="chip" data-mfilter="pasadas">Pasadas</button>
+    </div>
+    <ul class="list" id="meetings-list"></ul>
   </section>
+
+  <!-- Avisos -->
+  <section class="view" data-view="notices" hidden>
+    <ul class="list" id="notices-list"></ul>
+    <section class="card install" id="install-card" hidden>
+      <h2>Instala la app en tu teléfono</h2>
+      <p id="install-ios" hidden>En <b>Safari</b>: toca compartir (cuadro con flecha) → <b>«Agregar a inicio»</b>.</p>
+      <p id="install-android" hidden>En <b>Chrome</b>: menú ⋮ → <b>«Instalar app»</b>.</p>
+      <button class="btn" id="install-btn" type="button" hidden>Instalar ahora</button>
+    </section>
+  </section>
+
+  <p class="status" id="status" role="status" aria-live="polite"></p>
 </main>
-<script>
-(function(){
-  var APP="https://claude.ai/artifact/8ftY1Uago1aHbAEB9hiLo1";
-  var standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
-  var ua = navigator.userAgent || "";
-  var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  var isAndroid = /Android/.test(ua);
 
-  if (standalone) {
-    // Abierta desde el ícono: ir directo a la app.
-    document.getElementById("opening").hidden = false;
-    location.replace(APP);
-    return;
-  }
-  if (isIOS) document.getElementById("install-ios").hidden = false;
-  if (isAndroid) document.getElementById("install-android").hidden = false;
+<button class="fab" id="fab" type="button" aria-label="Agregar">+</button>
 
-  var deferred = null, btn = document.getElementById("install-btn");
-  window.addEventListener("beforeinstallprompt", function(e){
-    e.preventDefault(); deferred = e;
-    document.getElementById("install-android").hidden = false;
-    btn.hidden = false;
-  });
-  btn.addEventListener("click", function(e){
-    e.preventDefault(); if (!deferred) return;
-    deferred.prompt(); deferred.userChoice.finally(function(){ deferred = null; btn.hidden = true; });
-  });
+<nav class="tabs" aria-label="Secciones">
+  <button class="tab on" data-tab="orders"><span aria-hidden="true">🛠</span>Órdenes</button>
+  <button class="tab" data-tab="availability"><span aria-hidden="true">📅</span>Disponibilidad</button>
+  <button class="tab" data-tab="meetings"><span aria-hidden="true">👥</span>Reuniones</button>
+  <button class="tab" data-tab="notices"><span aria-hidden="true">📣</span>Avisos</button>
+</nav>
 
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch(function(){});
-  }
-})();
-</script>
+<!-- Formularios -->
+<dialog id="dlg-orders" class="sheet">
+  <form method="dialog" data-resource="orders">
+    <h2 data-title-new="Nueva orden" data-title-edit="Editar orden"></h2>
+    <label>Trabajo<input name="title" required maxlength="200" placeholder="Ej.: Reparar luz de la barra"></label>
+    <label>Detalles<textarea name="description" rows="3" maxlength="5000"></textarea></label>
+    <div class="row">
+      <label>Lugar<input name="location" maxlength="200" placeholder="Ej.: Bodega"></label>
+      <label>Asignada a<input name="assignee" maxlength="200" list="people"></label>
+    </div>
+    <div class="row">
+      <label>Prioridad
+        <select name="priority">
+          <option value="baja">Baja</option>
+          <option value="normal" selected>Normal</option>
+          <option value="alta">Alta</option>
+          <option value="urgente">Urgente</option>
+        </select>
+      </label>
+      <label>Fecha límite<input type="date" name="dueDate"></label>
+    </div>
+    <label>Estado
+      <select name="status">
+        <option value="pendiente">Pendiente</option>
+        <option value="en_progreso">En progreso</option>
+        <option value="completada">Completada</option>
+      </select>
+    </label>
+    <p class="form-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn ghost danger" data-delete>Eliminar</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-cancel>Cancelar</button>
+      <button type="submit" class="btn">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-availability" class="sheet">
+  <form method="dialog" data-resource="availability">
+    <h2 data-title-new="Mi disponibilidad" data-title-edit="Editar disponibilidad"></h2>
+    <div class="row">
+      <label>Persona<input name="person" required maxlength="100" list="people"></label>
+      <label>Día<input type="date" name="day" required></label>
+    </div>
+    <fieldset class="seg">
+      <legend>Estado</legend>
+      <label><input type="radio" name="status" value="disponible" checked><span>Disponible</span></label>
+      <label><input type="radio" name="status" value="parcial"><span>Parcial</span></label>
+      <label><input type="radio" name="status" value="no_disponible"><span>No disponible</span></label>
+    </fieldset>
+    <div class="row">
+      <label>Desde<input type="time" name="startTime"></label>
+      <label>Hasta<input type="time" name="endTime"></label>
+    </div>
+    <label>Nota<input name="note" maxlength="500"></label>
+    <p class="form-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn ghost danger" data-delete>Eliminar</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-cancel>Cancelar</button>
+      <button type="submit" class="btn">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-meetings" class="sheet">
+  <form method="dialog" data-resource="meetings">
+    <h2 data-title-new="Nueva reunión" data-title-edit="Editar reunión"></h2>
+    <label>Tema<input name="title" required maxlength="200"></label>
+    <div class="row">
+      <label>Fecha y hora<input type="datetime-local" name="startsAt" required></label>
+      <label>Lugar<input name="location" maxlength="200"></label>
+    </div>
+    <label>Quiénes van<input name="attendees" maxlength="1000" placeholder="Nombres separados por comas"></label>
+    <label>Notas / acuerdos<textarea name="notes" rows="4" maxlength="5000"></textarea></label>
+    <p class="form-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn ghost danger" data-delete>Eliminar</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-cancel>Cancelar</button>
+      <button type="submit" class="btn">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-notices" class="sheet">
+  <form method="dialog" data-resource="notices">
+    <h2 data-title-new="Nuevo aviso" data-title-edit="Editar aviso"></h2>
+    <label>Título<input name="title" required maxlength="200"></label>
+    <label>Mensaje<textarea name="body" rows="4" maxlength="5000"></textarea></label>
+    <label class="check"><input type="checkbox" name="pinned"> Fijar arriba</label>
+    <p class="form-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn ghost danger" data-delete>Eliminar</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-cancel>Cancelar</button>
+      <button type="submit" class="btn">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-who" class="sheet">
+  <form method="dialog" id="who-form">
+    <h2>¿Quién eres?</h2>
+    <p class="hint">Tu nombre aparece en lo que creas y sirve para ver «Mis órdenes». Se guarda solo en este teléfono.</p>
+    <label>Tu nombre<input name="name" required maxlength="100" autocomplete="name"></label>
+    <div class="actions"><span class="spacer"></span><button type="submit" class="btn">Listo</button></div>
+  </form>
+</dialog>
+
+<datalist id="people"></datalist>
+
+<script src="/app.js"></script>
 </body>
 </html>
