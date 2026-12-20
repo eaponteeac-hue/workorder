@@ -51,3 +51,19 @@ export const notices = pgTable("notices", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Suscripciones a notificaciones push (un registro por teléfono/navegador)
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: serial().primaryKey(),
+  endpoint: text().notNull().unique(),
+  p256dh: text().notNull(),
+  auth: text().notNull(),
+  person: text().notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Ajustes internos de la app (p. ej. las claves VAPID para push)
+export const appSettings = pgTable("app_settings", {
+  key: text().primaryKey(),
+  value: text().notNull(),
+});

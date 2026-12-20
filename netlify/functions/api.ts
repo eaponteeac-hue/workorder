@@ -2,6 +2,7 @@ import type { Config, Context } from "@netlify/functions";
 import { asc, desc, eq, gte, sql } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import { orders, availability, meetings, notices } from "../../db/schema.js";
+import { notifyNewOrder, removeSubscription, saveSubscription, vapidKeys } from "../lib/push.js";
 
 type Field = { type: "text" | "bool" | "date" | "datetime"; required?: boolean; oneOf?: string[]; max?: number };
 
@@ -114,7 +115,31 @@ function clean(input: unknown, fields: Record<string, Field>, partial: boolean) 
   return out;
 }
 
+async function handlePush(req: Request) {
+  try {
+    if (req.method === "GET") {
+      return Response.json({ publicKey: (await vapidKeys()).publicKey }, { headers: { "Cache-Control": "no-store" } });
+    }
+    const body = await req.json().catch(() => null);
+    if (req.method === "POST") {
+      return (await saveSubscription(body))
+        ? Response.json({ ok: true }, { status: 201 })
+        : Response.json({ error: "Suscripción inválida" }, { status: 400 });
+    }
+    if (req.method === "DELETE") {
+      return (await removeSubscription(body))
+        ? Response.json({ ok: true })
+        : Response.json({ error: "Suscripción inválida" }, { status: 400 });
+    }
+    return Response.json({ error: "Método no permitido" }, { status: 405 });
+  } catch (err) {
+    console.error(err);
+    return Response.json({ error: "Error del servidor" }, { status: 500 });
+  }
+}
+
 export default async (req: Request, context: Context) => {
+  if (context.params.resource === "push" && !context.params.id) return handlePush(req);
   const name = context.params.resource as ResourceName;
   const res = resources[name];
   if (!res) return Response.json({ error: "No encontrado" }, { status: 404 });
@@ -134,6 +159,9 @@ export default async (req: Request, context: Context) => {
     if (req.method === "POST" && !id) {
       const values = clean(await req.json().catch(() => null), res.fields, false);
       const [row] = await db.insert(table).values(values).returning();
+      if (name === "orders") {
+        context.waitUntil(notifyNewOrder(row).catch((e) => console.error("notify failed", e)));
+      }
       return Response.json(row, { status: 201 });
     }
     if ((req.method === "PATCH" || req.method === "PUT") && id) {
