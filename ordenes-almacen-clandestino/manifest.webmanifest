@@ -1,7 +1,7 @@
 {
   "name": "Órdenes del Almacén",
   "short_name": "Almacén",
-  "description": "Órdenes de trabajo, disponibilidad y reuniones de El Almacén Clandestino.",
+  "description": "Órdenes de trabajo, disponibilidad, reuniones y avisos de El Almacén Clandestino.",
   "lang": "es",
   "start_url": "/?source=pwa",
   "scope": "/",

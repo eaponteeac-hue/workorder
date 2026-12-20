@@ -1,6 +1,6 @@
-// Service worker mínimo: guarda la pantalla de inicio para que abra rápido.
-const CACHE = "almacen-v1";
-const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icons/logo-320.png", "/icons/icon-192.png"];
+// Service worker mínimo: guarda la app para que abra rápido.
+const CACHE = "almacen-v2";
+const SHELL = ["/", "/index.html", "/app.css", "/app.js", "/manifest.webmanifest", "/icons/logo-320.png", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -17,6 +17,8 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
+  // Los datos siempre vienen del servidor, nunca de la caché.
+  if (url.pathname.startsWith("/api/")) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {

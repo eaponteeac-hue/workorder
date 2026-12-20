@@ -1,0 +1,164 @@
+import type { Config, Context } from "@netlify/functions";
+import { asc, desc, eq, gte, sql } from "drizzle-orm";
+import { db } from "../../db/index.js";
+import { orders, availability, meetings, notices } from "../../db/schema.js";
+
+type Field = { type: "text" | "bool" | "date" | "datetime"; required?: boolean; oneOf?: string[]; max?: number };
+
+const PRIORITIES = ["baja", "normal", "alta", "urgente"];
+const ORDER_STATUS = ["pendiente", "en_progreso", "completada"];
+const AVAIL_STATUS = ["disponible", "parcial", "no_disponible"];
+
+const resources = {
+  orders: {
+    table: orders,
+    fields: {
+      title: { type: "text", required: true, max: 200 },
+      description: { type: "text", max: 5000 },
+      location: { type: "text", max: 200 },
+      assignee: { type: "text", max: 200 },
+      priority: { type: "text", oneOf: PRIORITIES },
+      status: { type: "text", oneOf: ORDER_STATUS },
+      dueDate: { type: "date" },
+      createdBy: { type: "text", max: 100 },
+    } as Record<string, Field>,
+    list: () =>
+      db
+        .select()
+        .from(orders)
+        .orderBy(
+          sql`case ${orders.status} when 'completada' then 1 else 0 end`,
+          sql`case ${orders.priority} when 'urgente' then 0 when 'alta' then 1 when 'normal' then 2 else 3 end`,
+          sql`${orders.dueDate} asc nulls last`,
+          desc(orders.createdAt),
+        ),
+  },
+  availability: {
+    table: availability,
+    fields: {
+      person: { type: "text", required: true, max: 100 },
+      day: { type: "date", required: true },
+      status: { type: "text", oneOf: AVAIL_STATUS },
+      startTime: { type: "text", max: 10 },
+      endTime: { type: "text", max: 10 },
+      note: { type: "text", max: 500 },
+    } as Record<string, Field>,
+    list: () =>
+      db
+        .select()
+        .from(availability)
+        .where(gte(availability.day, sql`current_date - 1`))
+        .orderBy(asc(availability.day), asc(availability.person)),
+  },
+  meetings: {
+    table: meetings,
+    fields: {
+      title: { type: "text", required: true, max: 200 },
+      startsAt: { type: "datetime", required: true },
+      location: { type: "text", max: 200 },
+      attendees: { type: "text", max: 1000 },
+      notes: { type: "text", max: 5000 },
+      createdBy: { type: "text", max: 100 },
+    } as Record<string, Field>,
+    list: () => db.select().from(meetings).orderBy(asc(meetings.startsAt)),
+  },
+  notices: {
+    table: notices,
+    fields: {
+      title: { type: "text", required: true, max: 200 },
+      body: { type: "text", max: 5000 },
+      pinned: { type: "bool" },
+      createdBy: { type: "text", max: 100 },
+    } as Record<string, Field>,
+    list: () => db.select().from(notices).orderBy(desc(notices.pinned), desc(notices.createdAt)),
+  },
+};
+
+type ResourceName = keyof typeof resources;
+
+class BadRequest extends Error {}
+
+function clean(input: unknown, fields: Record<string, Field>, partial: boolean) {
+  if (!input || typeof input !== "object") throw new BadRequest("Datos inválidos");
+  const body = input as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [key, f] of Object.entries(fields)) {
+    if (!(key in body)) {
+      if (f.required && !partial) throw new BadRequest(`Falta el campo «${key}»`);
+      continue;
+    }
+    let v = body[key];
+    if (f.type === "bool") {
+      out[key] = Boolean(v);
+      continue;
+    }
+    if (v === null || v === undefined) v = "";
+    if (typeof v !== "string") throw new BadRequest(`Valor inválido en «${key}»`);
+    v = v.trim();
+    if (f.required && !v) throw new BadRequest(`Falta el campo «${key}»`);
+    if (f.max && (v as string).length > f.max) throw new BadRequest(`«${key}» es demasiado largo`);
+    if (f.oneOf && v && !f.oneOf.includes(v as string)) throw new BadRequest(`Valor inválido en «${key}»`);
+    if (f.type === "date") {
+      if (!v) { out[key] = null; continue; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v as string)) throw new BadRequest(`Fecha inválida en «${key}»`);
+    }
+    if (f.type === "datetime") {
+      const d = new Date(v as string);
+      if (Number.isNaN(d.getTime())) throw new BadRequest(`Fecha inválida en «${key}»`);
+      out[key] = d;
+      continue;
+    }
+    if (f.oneOf && !v) continue; // usa el valor por defecto
+    out[key] = v;
+  }
+  return out;
+}
+
+export default async (req: Request, context: Context) => {
+  const name = context.params.resource as ResourceName;
+  const res = resources[name];
+  if (!res) return Response.json({ error: "No encontrado" }, { status: 404 });
+
+  const idParam = context.params.id;
+  const id = idParam ? Number(idParam) : null;
+  if (idParam && (!Number.isInteger(id) || id! <= 0)) {
+    return Response.json({ error: "Id inválido" }, { status: 400 });
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const table = res.table as any;
+
+  try {
+    if (req.method === "GET" && !id) {
+      return Response.json(await res.list(), { headers: { "Cache-Control": "no-store" } });
+    }
+    if (req.method === "POST" && !id) {
+      const values = clean(await req.json().catch(() => null), res.fields, false);
+      const [row] = await db.insert(table).values(values).returning();
+      return Response.json(row, { status: 201 });
+    }
+    if ((req.method === "PATCH" || req.method === "PUT") && id) {
+      const values = clean(await req.json().catch(() => null), res.fields, true);
+      const [row] = await db
+        .update(table)
+        .set({ ...values, updatedAt: new Date() })
+        .where(eq(table.id, id))
+        .returning();
+      if (!row) return Response.json({ error: "Ya no existe (otra persona lo eliminó)" }, { status: 404 });
+      return Response.json(row);
+    }
+    if (req.method === "DELETE" && id) {
+      const [row] = await db.delete(table).where(eq(table.id, id)).returning();
+      if (!row) return Response.json({ error: "Ya no existe (otra persona lo eliminó)" }, { status: 404 });
+      return Response.json({ ok: true });
+    }
+    return Response.json({ error: "Método no permitido" }, { status: 405 });
+  } catch (err) {
+    if (err instanceof BadRequest) return Response.json({ error: err.message }, { status: 400 });
+    console.error(err);
+    return Response.json({ error: "Error del servidor" }, { status: 500 });
+  }
+};
+
+export const config: Config = {
+  path: ["/api/:resource", "/api/:resource/:id"],
+};
