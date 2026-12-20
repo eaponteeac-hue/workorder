@@ -1,5 +1,5 @@
 [build]
-  publish = "."
+  publish = "ordenes-almacen-clandestino"
 
 [[headers]]
   for = "/manifest.webmanifest"

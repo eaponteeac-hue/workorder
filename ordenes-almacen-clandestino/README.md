@@ -18,4 +18,5 @@ La primera vez, inicia sesión en Claude con el correo al que te invitaron (cuen
 - `manifest.webmanifest` — nombre, colores e íconos de la app.
 - `sw.js` — service worker mínimo para que se pueda instalar.
 - `icons/` — íconos generados del logo.
-- `netlify.toml` — configuración de Netlify (sitio estático, sin build).
+
+La configuración de Netlify (`netlify.toml`) está en la raíz del repositorio y publica esta carpeta.
