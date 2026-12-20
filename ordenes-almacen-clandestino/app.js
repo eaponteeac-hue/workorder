@@ -115,6 +115,30 @@
     };
   }
 
+  // ---------- Google Calendar ----------
+  function gcalStamp(d) { return d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); }
+  function gcalLink(ev) {
+    var q = "action=TEMPLATE&text=" + encodeURIComponent(ev.title) + "&dates=" + ev.dates;
+    if (ev.details) q += "&details=" + encodeURIComponent(ev.details);
+    if (ev.location) q += "&location=" + encodeURIComponent(ev.location);
+    return el("a", {
+      class: "gcal", href: "https://calendar.google.com/calendar/render?" + q,
+      target: "_blank", rel: "noopener", "data-quick": "", text: "📅 Añadir a Google Calendar",
+    });
+  }
+  function meetingCal(m) {
+    var start = new Date(m.startsAt), end = new Date(start.getTime() + 3600 * 1000);
+    var details = [m.attendees ? "Asistentes: " + m.attendees : "", m.notes].filter(Boolean).join("\n\n");
+    return gcalLink({ title: m.title, dates: gcalStamp(start) + "/" + gcalStamp(end), details: details, location: m.location });
+  }
+  function orderCal(o) {
+    var d = parseDay(o.dueDate), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    var ymd = function (x) { return x.getFullYear() + pad(x.getMonth() + 1) + pad(x.getDate()); };
+    var details = ["Orden de trabajo", o.assignee ? "Asignada a: " + o.assignee : "", "Prioridad: " + PRIORITY[o.priority], o.description]
+      .filter(Boolean).join("\n");
+    return gcalLink({ title: "Orden: " + o.title, dates: ymd(d) + "/" + ymd(next), details: details, location: o.location });
+  }
+
   function renderOrders() {
     var f = state.orderFilter, name = me().toLowerCase();
     var rows = state.data.orders.filter(function (o) {
@@ -143,6 +167,7 @@
         quick = el("div", { class: "quick" }, [
           o.status === "pendiente" ? el("button", { type: "button", "data-quick": "", text: "Empezar", onclick: function () { quickUpdate(o, { status: "en_progreso" }); } }) : null,
           el("button", { type: "button", "data-quick": "", text: "✓ Completar", onclick: function () { quickUpdate(o, { status: "completada" }); } }),
+          o.dueDate ? orderCal(o) : null,
         ]);
       }
       return el("li", itemProps("orders", o, done ? "done" : ""), [
@@ -207,6 +232,7 @@
           m.attendees ? el("span", { text: "👥 " + m.attendees }) : null,
         ]),
         m.notes ? el("p", { class: "item-body", text: m.notes }) : null,
+        upcoming ? el("div", { class: "quick" }, [meetingCal(m)]) : null,
       ]);
     }));
   }
@@ -303,9 +329,66 @@
     if (!v) return;
     localStorage.setItem(NAME_KEY, v);
     $("#dlg-who").close();
-    renderWho(); updatePeople(); renderOrders();
+    renderWho(); updatePeople(); renderOrders(); syncPush();
   });
   $("#dlg-who").addEventListener("cancel", function (e) { if (!me()) e.preventDefault(); });
+
+  // ---------- Notificaciones push ----------
+  var pushBtn = $("#push-btn");
+  var pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  function b64ToBytes(b64) {
+    var s = atob((b64 + "===".slice((b64.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+    var out = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+  function currentSub() {
+    if (!pushSupported) return Promise.resolve(null);
+    return navigator.serviceWorker.ready.then(function (r) { return r.pushManager.getSubscription(); });
+  }
+  function renderPush(sub) {
+    var on = !!sub && Notification.permission === "granted";
+    pushBtn.textContent = on ? "🔔" : "🔕";
+    pushBtn.classList.toggle("on", on);
+    pushBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    pushBtn.title = on ? "Avisos de órdenes nuevas: activados" : "Activar avisos de órdenes nuevas";
+  }
+  function sendSub(sub) { return api("POST", "push", { subscription: sub.toJSON(), person: me() }); }
+  function enablePush() {
+    return Notification.requestPermission().then(function (perm) {
+      if (perm !== "granted") throw new Error("Permiso denegado. Actívalo en los ajustes del teléfono para esta app.");
+      return Promise.all([api("GET", "push"), navigator.serviceWorker.ready]);
+    }).then(function (res) {
+      var key = res[0].publicKey, reg = res[1];
+      return reg.pushManager.getSubscription().then(function (old) {
+        return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
+      });
+    }).then(function (sub) { return sendSub(sub).then(function () { return sub; }); });
+  }
+  pushBtn.addEventListener("click", function () {
+    if (!pushSupported) {
+      alert(/iphone|ipad|ipod/i.test(navigator.userAgent)
+        ? "En iPhone, primero instala la app: en Safari toca compartir → «Agregar a inicio». Luego ábrela desde el ícono y toca 🔕 para activar los avisos."
+        : "Este navegador no permite notificaciones. Prueba con Chrome.");
+      return;
+    }
+    pushBtn.disabled = true;
+    currentSub().then(function (sub) {
+      if (sub && Notification.permission === "granted") {
+        if (!confirm("¿Desactivar los avisos de órdenes nuevas en este teléfono?")) return sub;
+        return api("DELETE", "push", { endpoint: sub.endpoint }).catch(function () {})
+          .then(function () { return sub.unsubscribe(); }).then(function () { return null; });
+      }
+      return enablePush().then(function (s) {
+        status("Listo: recibirás un aviso cada vez que alguien cree una orden.");
+        setTimeout(function () { status(""); }, 4000);
+        return s;
+      });
+    }).then(renderPush, function (e) { status(e.message); currentSub().then(renderPush); })
+      .finally(function () { pushBtn.disabled = false; });
+  });
+  // Mantiene el nombre de la suscripción al día (para no avisarte de tus propias órdenes).
+  function syncPush() { currentSub().then(function (sub) { renderPush(sub); if (sub && Notification.permission === "granted") sendSub(sub).catch(function () {}); }); }
 
   // ---------- Navegación ----------
   function setTab(tab) {
@@ -358,7 +441,8 @@
     deferred.prompt();
     deferred.userChoice.finally(function () { deferred = null; ibtn.hidden = true; });
   });
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").then(syncPush).catch(function () {});
+  else renderPush(null);
 
   // ---------- Inicio ----------
   var start = (location.hash || "").slice(1);
