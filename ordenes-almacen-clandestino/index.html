@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Órdenes del Almacén</title>
+<meta name="description" content="Órdenes de trabajo, disponibilidad y reuniones de El Almacén Clandestino.">
+<meta name="theme-color" content="#0e0e0e">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Almacén">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+:root{--bg:#0e0e0e;--ink:#ffffff;--muted:#b9b4ad;--brand:#f28c1c;--card:#1a1a1a;--line:#2e2b28}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:max(24px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  display:flex;flex-direction:column;align-items:center}
+main{width:100%;max-width:440px;display:flex;flex-direction:column;align-items:center;gap:20px;text-align:center}
+.logo{width:160px;height:160px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px var(--brand)}
+h1{margin:0;font-size:24px;line-height:1.2;letter-spacing:.02em;text-transform:uppercase}
+p{margin:0;color:var(--muted)}
+.btn{display:block;width:100%;padding:16px;border-radius:12px;background:var(--brand);color:#141414;font-weight:700;font-size:17px;text-decoration:none}
+.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.card{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;text-align:left}
+.card h2{margin:0 0 8px;font-size:15px;color:var(--brand);text-transform:uppercase;letter-spacing:.06em}
+.card ol{margin:0;padding-left:20px;color:var(--ink)}
+.card li+li{margin-top:4px}
+.small{font-size:13px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="/icons/logo-320.png" alt="El Almacén Clandestino" width="160" height="160">
+  <div>
+    <h1>El Almacén Clandestino</h1>
+    <p>Órdenes de trabajo, disponibilidad y reuniones</p>
+  </div>
+
+  <a class="btn" id="open" href="https://claude.ai/artifact/8ftY1Uago1aHbAEB9hiLo1">Abrir la app</a>
+  <p class="small" id="opening" hidden>Abriendo la app…</p>
+
+  <section class="card" id="install-ios" hidden>
+    <h2>Instálala en tu iPhone</h2>
+    <ol>
+      <li>Abre esta página en <b>Safari</b>.</li>
+      <li>Toca el botón de compartir (cuadro con flecha hacia arriba).</li>
+      <li>Elige <b>«Agregar a inicio»</b>.</li>
+    </ol>
+  </section>
+
+  <section class="card" id="install-android" hidden>
+    <h2>Instálala en tu Android</h2>
+    <ol>
+      <li>Abre esta página en <b>Chrome</b>.</li>
+      <li>Toca los tres puntitos arriba a la derecha.</li>
+      <li>Elige <b>«Instalar app»</b> o <b>«Agregar a la pantalla principal»</b>.</li>
+    </ol>
+    <a class="btn" id="install-btn" href="#" hidden style="margin-top:12px">Instalar ahora</a>
+  </section>
+
+  <section class="card">
+    <h2>Primera vez</h2>
+    <p class="small" style="color:var(--ink)">Inicia sesión en Claude con el mismo correo al que te invitaron. La cuenta gratis es suficiente.</p>
+  </section>
+</main>
+<script>
+(function(){
+  var APP="https://claude.ai/artifact/8ftY1Uago1aHbAEB9hiLo1";
+  var standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+  var ua = navigator.userAgent || "";
+  var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var isAndroid = /Android/.test(ua);
+
+  if (standalone) {
+    // Abierta desde el ícono: ir directo a la app.
+    document.getElementById("opening").hidden = false;
+    location.replace(APP);
+    return;
+  }
+  if (isIOS) document.getElementById("install-ios").hidden = false;
+  if (isAndroid) document.getElementById("install-android").hidden = false;
+
+  var deferred = null, btn = document.getElementById("install-btn");
+  window.addEventListener("beforeinstallprompt", function(e){
+    e.preventDefault(); deferred = e;
+    document.getElementById("install-android").hidden = false;
+    btn.hidden = false;
+  });
+  btn.addEventListener("click", function(e){
+    e.preventDefault(); if (!deferred) return;
+    deferred.prompt(); deferred.userChoice.finally(function(){ deferred = null; btn.hidden = true; });
+  });
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(function(){});
+  }
+})();
+</script>
+</body>
+</html>
