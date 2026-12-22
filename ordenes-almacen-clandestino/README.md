@@ -12,7 +12,7 @@ entra con «Ya tengo PIN». Tras 5 intentos fallidos, ese nombre se bloquea 15 m
 ## Quién puede cambiar una orden
 
 - **Los datos** (y eliminarla): solo quien la creó.
-- **El avance** (No iniciada → En proceso → Completada): solo la persona asignada; si no hay nadie asignado, quien la creó.
+- **El avance** (No iniciada → En proceso → Completada): cualquier persona del equipo que haya entrado con su nombre y PIN.
 
 ## Instalar en el teléfono
 
