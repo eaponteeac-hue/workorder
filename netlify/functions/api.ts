@@ -116,12 +116,11 @@ function clean(input: unknown, fields: Record<string, Field>, partial: boolean) 
 type User = { id: number; name: string; nameKey: string };
 type Order = typeof orders.$inferSelect;
 
-// Los datos de una orden solo los cambia quien la creó; el avance, la persona asignada.
-// Si nadie está asignado, el avance lo lleva quien la creó. Las órdenes antiguas sin autor quedan abiertas.
+// Los datos de una orden solo los cambia quien la creó; el avance, cualquiera del equipo.
+// Las órdenes antiguas sin autor quedan abiertas.
 function orderAccess(o: Order, user: User) {
-  const owner = nameKey(o.createdBy), assignee = nameKey(o.assignee);
-  const canEdit = !owner || owner === user.nameKey;
-  return { canEdit, canProgress: assignee ? assignee === user.nameKey : canEdit, mine: assignee === user.nameKey };
+  const owner = nameKey(o.createdBy);
+  return { canEdit: !owner || owner === user.nameKey, mine: nameKey(o.assignee) === user.nameKey };
 }
 
 async function listOrders(user: User) {
@@ -139,12 +138,8 @@ async function listOrders(user: User) {
 
 // Devuelve el motivo por el que no se permite el cambio, o null si se permite.
 function orderDenied(o: Order, user: User, values: Record<string, unknown> | null) {
-  const access = orderAccess(o, user);
   const touchesData = !values || Object.keys(values).some((k) => k !== "status");
-  if (touchesData && !access.canEdit) return `Solo ${o.createdBy} puede editar o eliminar esta orden`;
-  if (values && "status" in values && !access.canProgress) {
-    return `Solo ${o.assignee || o.createdBy} puede cambiar el avance de esta orden`;
-  }
+  if (touchesData && !orderAccess(o, user).canEdit) return `Solo ${o.createdBy} puede editar o eliminar esta orden`;
   return null;
 }
 

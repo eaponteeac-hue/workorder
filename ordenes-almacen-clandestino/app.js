@@ -154,7 +154,6 @@
     }));
   }
   function progressButtons(o) {
-    if (!o.canProgress) return [];
     var b = function (text, to) {
       return el("button", { type: "button", "data-quick": "", text: text, onclick: function (e) { e.currentTarget.disabled = true; quickUpdate(o, { status: to }); } });
     };
@@ -197,9 +196,9 @@
         o.description ? el("p", { class: "item-body", text: o.description }) : null,
         el("div", { class: "meta" }, meta),
         progressLine(o),
-        o.assigneeKnown || done ? null : el("p", { class: "note", text: "⚠ Nadie ha entrado a la app con el nombre «" + o.assignee + "». Hasta que lo haga, no se puede marcar el avance." }),
+        o.assigneeKnown || done ? null : el("p", { class: "note", text: "⚠ Nadie ha entrado a la app con el nombre «" + o.assignee + "»." }),
         actions.length ? el("div", { class: "quick" }, actions) : null,
-        o.canEdit ? null : el("p", { class: "note", text: "🔒 Solo " + o.createdBy + " puede editar esta orden" }),
+        o.canEdit ? null : el("p", { class: "note", text: "🔒 Solo " + o.createdBy + " puede editar los datos de esta orden" }),
       ]);
     }));
   }
