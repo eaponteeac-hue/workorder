@@ -1,5 +1,5 @@
 // Service worker mínimo: guarda la app para que abra rápido.
-const CACHE = "almacen-v4";
+const CACHE = "almacen-v5";
 const SHELL = ["/", "/index.html", "/app.css", "/app.js", "/manifest.webmanifest", "/icons/logo-320.png", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {

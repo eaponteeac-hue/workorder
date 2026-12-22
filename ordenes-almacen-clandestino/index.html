@@ -23,7 +23,7 @@
     <span id="view-title">Órdenes de trabajo</span>
   </div>
   <button class="who bell" id="push-btn" type="button" aria-label="Avisos de órdenes nuevas">🔕</button>
-  <button class="who" id="who-btn" type="button" aria-label="Cambiar nombre"></button>
+  <button class="who" id="who-btn" type="button" aria-label="Mi cuenta"></button>
 </header>
 
 <main id="main">
@@ -97,13 +97,7 @@
       </label>
       <label>Fecha límite<input type="date" name="dueDate"></label>
     </div>
-    <label>Estado
-      <select name="status">
-        <option value="pendiente">Pendiente</option>
-        <option value="en_progreso">En progreso</option>
-        <option value="completada">Completada</option>
-      </select>
-    </label>
+    <p class="hint">Solo tú podrás editar esta orden. El avance lo marca la persona asignada; elige su nombre de la lista.</p>
     <p class="form-error" role="alert"></p>
     <div class="actions">
       <button type="button" class="btn ghost danger" data-delete>Eliminar</button>
@@ -178,12 +172,33 @@
   </form>
 </dialog>
 
+<dialog id="dlg-login" class="sheet">
+  <form method="dialog" id="login-form">
+    <h2>Entrar</h2>
+    <fieldset class="seg two">
+      <legend class="sr">¿Ya tienes PIN?</legend>
+      <label><input type="radio" name="mode" value="register" checked><span>Crear mi PIN</span></label>
+      <label><input type="radio" name="mode" value="login"><span>Ya tengo PIN</span></label>
+    </fieldset>
+    <p class="hint" id="login-hint"></p>
+    <label>Tu nombre<input name="name" required maxlength="100" autocomplete="username"></label>
+    <label>PIN (4 a 6 números)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required title="De 4 a 6 números"></label>
+    <label id="pin2-row">Repite el PIN<input name="pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>
+    <p class="form-error" role="alert"></p>
+    <div class="actions"><span class="spacer"></span><button type="submit" class="btn">Entrar</button></div>
+  </form>
+</dialog>
+
 <dialog id="dlg-who" class="sheet">
-  <form method="dialog" id="who-form">
-    <h2>¿Quién eres?</h2>
-    <p class="hint">Tu nombre aparece en lo que creas y sirve para ver «Mis órdenes». Se guarda solo en este teléfono.</p>
-    <label>Tu nombre<input name="name" required maxlength="100" autocomplete="name"></label>
-    <div class="actions"><span class="spacer"></span><button type="submit" class="btn">Listo</button></div>
+  <form method="dialog">
+    <h2 id="who-name"></h2>
+    <p class="hint">Tu nombre firma lo que creas y con él te asignan órdenes.</p>
+    <p class="form-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn ghost danger" id="logout-btn">Cerrar sesión</button>
+      <span class="spacer"></span>
+      <button type="submit" class="btn">Volver</button>
+    </div>
   </form>
 </dialog>
 

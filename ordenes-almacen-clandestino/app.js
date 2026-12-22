@@ -1,23 +1,25 @@
 (function () {
   "use strict";
 
-  var NAME_KEY = "almacen.name";
+  var OLD_NAME_KEY = "almacen.name"; // nombre guardado antes de que existieran los PIN
   var state = {
     tab: "orders",
     data: { orders: [], availability: [], meetings: [], notices: [] },
     orderFilter: "abiertas",
     meetingFilter: "proximas",
     editing: null,
+    me: "",
+    people: [],
   };
   var TITLES = { orders: "Órdenes de trabajo", availability: "Disponibilidad", meetings: "Reuniones", notices: "Avisos" };
   var PRIORITY = { baja: "Baja", normal: "Normal", alta: "Alta", urgente: "Urgente" };
-  var ORDER_STATUS = { pendiente: "Pendiente", en_progreso: "En progreso", completada: "Completada" };
+  var ORDER_STATUS = { pendiente: "No iniciada", en_progreso: "En proceso", completada: "Completada" };
   var AVAIL = { disponible: "Disponible", parcial: "Parcial", no_disponible: "No disponible" };
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
-  function me() { return localStorage.getItem(NAME_KEY) || ""; }
+  function me() { return state.me; }
 
   function el(tag, attrs, children) {
     var n = document.createElement(tag);
@@ -69,6 +71,7 @@
       body: body ? JSON.stringify(body) : undefined,
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 401 && j.login) showLogin();
         if (!r.ok) throw new Error(j.error || "No se pudo completar la acción");
         return j;
       });
@@ -84,18 +87,19 @@
     });
   }
 
+  function loadPeople() { return api("GET", "people").then(function (p) { state.people = p; }); }
+
   function loadAll() {
+    if (!me()) return Promise.resolve();
     status("Cargando…");
-    return Promise.all(Object.keys(state.data).map(load))
+    return Promise.all(Object.keys(state.data).map(load).concat(loadPeople()))
       .then(function () { status(""); updatePeople(); })
       .catch(function (e) { status(navigator.onLine ? e.message : "Sin conexión. Revisa tu internet."); });
   }
 
   function updatePeople() {
     var set = {};
-    if (me()) set[me()] = 1;
-    state.data.orders.forEach(function (o) { if (o.assignee) set[o.assignee] = 1; if (o.createdBy) set[o.createdBy] = 1; });
-    state.data.availability.forEach(function (a) { set[a.person] = 1; });
+    state.people.forEach(function (p) { set[p] = 1; });
     var dl = $("#people");
     dl.replaceChildren.apply(dl, Object.keys(set).sort().map(function (p) { return el("option", { value: p }); }));
   }
@@ -139,17 +143,37 @@
     return gcalLink({ title: "Orden: " + o.title, dates: ymd(d) + "/" + ymd(next), details: details, location: o.location });
   }
 
+  // ---------- Línea de avance ----------
+  function progressLine(o) {
+    var keys = Object.keys(ORDER_STATUS), at = keys.indexOf(o.status);
+    return el("ol", { class: "progress at-" + o.status, "aria-label": "Avance: " + ORDER_STATUS[o.status] }, keys.map(function (k, i) {
+      return el("li", { class: i < at ? "past" : i === at ? "now" : "", "aria-current": i === at ? "step" : null }, [
+        el("span", { class: "step-dot", "aria-hidden": "true", text: i < at || o.status === "completada" ? "✓" : "" }),
+        el("span", { text: ORDER_STATUS[k] }),
+      ]);
+    }));
+  }
+  function progressButtons(o) {
+    if (!o.canProgress) return [];
+    var b = function (text, to) {
+      return el("button", { type: "button", "data-quick": "", text: text, onclick: function (e) { e.currentTarget.disabled = true; quickUpdate(o, { status: to }); } });
+    };
+    if (o.status === "pendiente") return [b("▶ Empezar", "en_progreso"), b("✓ Completar", "completada")];
+    if (o.status === "en_progreso") return [b("✓ Completar", "completada"), b("↩ No iniciada", "pendiente")];
+    return [b("↩ Reabrir", "en_progreso")];
+  }
+
   function renderOrders() {
-    var f = state.orderFilter, name = me().toLowerCase();
+    var f = state.orderFilter;
     var rows = state.data.orders.filter(function (o) {
       if (f === "abiertas") return o.status !== "completada";
       if (f === "completada") return o.status === "completada";
-      if (f === "mias") return name && o.assignee.toLowerCase() === name && o.status !== "completada";
+      if (f === "mias") return o.mine && o.status !== "completada";
       return true;
     });
     var list = $("#orders-list"), today = todayISO();
     if (!rows.length) {
-      list.replaceChildren(empty(f === "mias" && !name ? "Escribe tu nombre arriba para ver tus órdenes." :
+      list.replaceChildren(empty(f === "mias" ? "No tienes órdenes asignadas abiertas." :
         f === "completada" ? "Todavía no hay órdenes completadas." : "No hay órdenes. Toca + para crear una."));
       return;
     }
@@ -157,33 +181,31 @@
       var done = o.status === "completada";
       var late = !done && o.dueDate && o.dueDate < today;
       var meta = [
-        el("span", { text: ORDER_STATUS[o.status] }),
-        o.assignee ? el("span", { text: "👤 " + o.assignee }) : null,
+        o.createdBy ? el("span", { text: "✍ De: " + o.createdBy }) : null,
+        el("span", { text: "👤 " + (o.assignee ? "Para: " + o.assignee : "Sin asignar") }),
         o.location ? el("span", { text: "📍 " + o.location }) : null,
         o.dueDate ? el("span", { class: late ? "late" : "", text: (late ? "⚠ Vencida: " : "⏰ ") + fmtDay(o.dueDate) }) : null,
       ];
-      var quick = null;
-      if (!done) {
-        quick = el("div", { class: "quick" }, [
-          o.status === "pendiente" ? el("button", { type: "button", "data-quick": "", text: "Empezar", onclick: function () { quickUpdate(o, { status: "en_progreso" }); } }) : null,
-          el("button", { type: "button", "data-quick": "", text: "✓ Completar", onclick: function () { quickUpdate(o, { status: "completada" }); } }),
-          o.dueDate ? orderCal(o) : null,
-        ]);
-      }
-      return el("li", itemProps("orders", o, done ? "done" : ""), [
+      var actions = progressButtons(o);
+      if (!done && o.dueDate) actions.push(orderCal(o));
+      var cls = done ? "done" : "";
+      return el("li", o.canEdit ? itemProps("orders", o, cls) : { class: "item locked " + cls }, [
         el("div", { class: "item-head" }, [
           el("p", { class: "item-title", text: o.title }),
           el("span", { class: "badge p-" + o.priority, text: PRIORITY[o.priority] }),
         ]),
         o.description ? el("p", { class: "item-body", text: o.description }) : null,
         el("div", { class: "meta" }, meta),
-        quick,
+        progressLine(o),
+        o.assigneeKnown || done ? null : el("p", { class: "note", text: "⚠ Nadie ha entrado a la app con el nombre «" + o.assignee + "». Hasta que lo haga, no se puede marcar el avance." }),
+        actions.length ? el("div", { class: "quick" }, actions) : null,
+        o.canEdit ? null : el("p", { class: "note", text: "🔒 Solo " + o.createdBy + " puede editar esta orden" }),
       ]);
     }));
   }
 
   function quickUpdate(row, patch) {
-    api("PATCH", "orders/" + row.id, patch).then(function () { return load("orders"); }).catch(function (e) { status(e.message); });
+    api("PATCH", "orders/" + row.id, patch).then(function () { return load("orders"); }).catch(function (e) { renderOrders(); status(e.message); });
   }
 
   function renderAvailability() {
@@ -271,7 +293,6 @@
         else input.value = v == null ? "" : v;
       });
     } else {
-      if (resource === "orders") form.elements.status.value = "pendiente";
       if (resource === "availability") { form.elements.person.value = me(); form.elements.day.value = todayISO(); }
     }
     dlg.showModal();
@@ -293,7 +314,6 @@
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       var body = readForm(form), row = state.editing;
-      if (!row && resource !== "availability") body.createdBy = me();
       var btn = $("[type=submit]", form);
       btn.disabled = true;
       (row ? api("PATCH", resource + "/" + row.id, body) : api("POST", resource, body))
@@ -314,24 +334,70 @@
 
   // Cerrar tocando el fondo
   $$("dialog.sheet").forEach(function (dlg) {
-    dlg.addEventListener("click", function (e) { if (e.target === dlg && dlg.id !== "dlg-who") dlg.close(); });
+    dlg.addEventListener("click", function (e) { if (e.target === dlg && dlg.id !== "dlg-login") dlg.close(); });
   });
 
-  // ---------- Nombre ----------
-  function renderWho() { $("#who-btn").textContent = me() ? "👤 " + me() : "¿Quién eres?"; }
+  // ---------- Cuenta: nombre y PIN ----------
+  var loginDlg = $("#dlg-login"), loginForm = $("#login-form");
+  function renderWho() { $("#who-btn").textContent = me() ? "👤 " + me() : "Entrar"; }
+  function renderLoginMode() {
+    var isNew = loginForm.elements.mode.value === "register";
+    $("#pin2-row").hidden = !isNew;
+    loginForm.elements.pin2.required = isNew;
+    loginForm.elements.pin.autocomplete = isNew ? "new-password" : "current-password";
+    $("#login-hint").textContent = isNew
+      ? "Escribe tu nombre y crea un PIN. Cada nombre solo lo puede usar una persona. No olvides tu PIN."
+      : "Escribe el mismo nombre con el que creaste tu PIN.";
+    $(".form-error", loginForm).textContent = "";
+  }
+  function showLogin() {
+    var last = me();
+    state.me = "";
+    Object.keys(state.data).forEach(function (k) { state.data[k] = []; render(k); });
+    renderWho();
+    if (loginDlg.open) return;
+    $$("dialog[open]").forEach(function (d) { d.close(); });
+    loginForm.reset();
+    if (last) loginForm.elements.mode.value = "login";
+    loginForm.elements.name.value = last || localStorage.getItem(OLD_NAME_KEY) || "";
+    renderLoginMode();
+    loginDlg.showModal();
+  }
+  function enter(name) {
+    state.me = name;
+    localStorage.removeItem(OLD_NAME_KEY);
+    renderWho(); syncPush();
+    return loadAll();
+  }
+  $$("[name=mode]", loginForm).forEach(function (r) { r.addEventListener("change", renderLoginMode); });
+  loginForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var f = loginForm.elements, mode = f.mode.value, err = $(".form-error", loginForm), btn = $("[type=submit]", loginForm);
+    if (mode === "register" && f.pin.value !== f.pin2.value) { err.textContent = "Los dos PIN no son iguales"; return; }
+    err.textContent = "";
+    btn.disabled = true;
+    api("POST", "auth", { mode: mode, name: f.name.value, pin: f.pin.value })
+      .then(function (r) { state.me = r.name; loginDlg.close(); loginForm.reset(); enter(r.name); })
+      .catch(function (x) { err.textContent = x.message; })
+      .finally(function () { btn.disabled = false; });
+  });
+  loginDlg.addEventListener("cancel", function (e) { e.preventDefault(); });
+  // Algunos navegadores cierran el diálogo aunque se cancele; sin sesión, se vuelve a abrir.
+  loginDlg.addEventListener("close", function () { setTimeout(function () { if (!me()) showLogin(); }, 0); });
+
   $("#who-btn").addEventListener("click", function () {
-    $("#who-form").elements.name.value = me();
+    if (!me()) return showLogin();
+    $("#who-name").textContent = me();
+    $("#dlg-who .form-error").textContent = "";
     $("#dlg-who").showModal();
   });
-  $("#who-form").addEventListener("submit", function (e) {
-    e.preventDefault();
-    var v = e.target.elements.name.value.trim();
-    if (!v) return;
-    localStorage.setItem(NAME_KEY, v);
-    $("#dlg-who").close();
-    renderWho(); updatePeople(); renderOrders(); syncPush();
+  $("#logout-btn").addEventListener("click", function () {
+    // Este teléfono deja de recibir avisos hasta que alguien vuelva a entrar.
+    currentSub().then(function (sub) { return sub && api("DELETE", "push", { endpoint: sub.endpoint }); }).catch(function () {})
+      .then(function () { return api("DELETE", "auth"); })
+      .then(showLogin)
+      .catch(function (e) { $("#dlg-who .form-error").textContent = e.message; });
   });
-  $("#dlg-who").addEventListener("cancel", function (e) { if (!me()) e.preventDefault(); });
 
   // ---------- Notificaciones push ----------
   var pushBtn = $("#push-btn");
@@ -344,7 +410,7 @@
   }
   function currentSub() {
     if (!pushSupported) return Promise.resolve(null);
-    return navigator.serviceWorker.ready.then(function (r) { return r.pushManager.getSubscription(); });
+    return navigator.serviceWorker.getRegistration().then(function (r) { return r ? r.pushManager.getSubscription() : null; });
   }
   function renderPush(sub) {
     var on = !!sub && Notification.permission === "granted";
@@ -353,7 +419,7 @@
     pushBtn.setAttribute("aria-pressed", on ? "true" : "false");
     pushBtn.title = on ? "Avisos de órdenes nuevas: activados" : "Activar avisos de órdenes nuevas";
   }
-  function sendSub(sub) { return api("POST", "push", { subscription: sub.toJSON(), person: me() }); }
+  function sendSub(sub) { return api("POST", "push", { subscription: sub.toJSON() }); }
   function enablePush() {
     return Notification.requestPermission().then(function (perm) {
       if (perm !== "granted") throw new Error("Permiso denegado. Actívalo en los ajustes del teléfono para esta app.");
@@ -388,7 +454,7 @@
       .finally(function () { pushBtn.disabled = false; });
   });
   // Mantiene el nombre de la suscripción al día (para no avisarte de tus propias órdenes).
-  function syncPush() { currentSub().then(function (sub) { renderPush(sub); if (sub && Notification.permission === "granted") sendSub(sub).catch(function () {}); }); }
+  function syncPush() { if (me()) currentSub().then(function (sub) { renderPush(sub); if (sub && Notification.permission === "granted") sendSub(sub).catch(function () {}); }); }
 
   // ---------- Navegación ----------
   function setTab(tab) {
@@ -441,13 +507,16 @@
     deferred.prompt();
     deferred.userChoice.finally(function () { deferred = null; ibtn.hidden = true; });
   });
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").then(syncPush).catch(function () {});
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
   else renderPush(null);
 
   // ---------- Inicio ----------
   var start = (location.hash || "").slice(1);
   setTab(TITLES[start] ? start : "orders");
   renderWho();
-  loadAll();
-  if (!me()) $("#dlg-who").showModal();
+  status("Cargando…");
+  api("GET", "auth").then(function (r) {
+    status("");
+    if (r.name) enter(r.name); else showLogin();
+  }).catch(function (e) { status(navigator.onLine ? e.message : "Sin conexión. Revisa tu internet."); });
 })();
