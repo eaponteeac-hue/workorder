@@ -1,4 +1,22 @@
-import { pgTable, serial, text, timestamp, date, boolean } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, date, boolean, integer } from "drizzle-orm/pg-core";
+
+// Personas del equipo: cada una entra con su nombre (único) y su PIN
+export const users = pgTable("users", {
+  id: serial().primaryKey(),
+  name: text().notNull(),
+  nameKey: text("name_key").notNull().unique(), // nombre sin mayúsculas, acentos ni espacios de más
+  pinHash: text("pin_hash").notNull(),
+  failedAttempts: integer("failed_attempts").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Sesiones abiertas (solo se guarda el hash del token)
+export const sessions = pgTable("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
 
 // Órdenes de trabajo
 export const orders = pgTable("orders", {

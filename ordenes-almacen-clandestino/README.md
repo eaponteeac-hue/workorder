@@ -5,8 +5,14 @@ Funciona por completo en Netlify; ya no depende de Claude ni de ninguna otra cue
 
 ## Cómo entrar
 
-El sitio está protegido con la contraseña del proyecto en Netlify. La primera vez, la app pide tu nombre;
-se guarda en el teléfono y sirve para firmar lo que creas y para el filtro «Mías».
+El sitio está protegido con la contraseña del proyecto en Netlify. La primera vez, la app pide tu nombre
+y que crees un PIN de 4 a 6 números. Los nombres no se repiten (no importan mayúsculas ni acentos). En otro teléfono,
+entra con «Ya tengo PIN». Tras 5 intentos fallidos, ese nombre se bloquea 15 minutos.
+
+## Quién puede cambiar una orden
+
+- **Los datos** (y eliminarla): solo quien la creó.
+- **El avance** (No iniciada → En proceso → Completada): solo la persona asignada; si no hay nadie asignado, quien la creó.
 
 ## Instalar en el teléfono
 
